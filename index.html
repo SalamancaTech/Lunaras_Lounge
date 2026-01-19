@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Riichi Mahjong 3D - Teach Mode</title>
+    <!-- Import Oswald Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* Table Dimensions */
+            --table-size: 960px;
+            --mat-color: #1a5c2e;
+            --mat-texture: radial-gradient(circle, #206030 0%, #154520 90%);
+
+            /* Riichi Standard Dimensions (Approx Size 28mm ratio) */
+            /* Height: 28mm -> 56px */
+            /* Width: 21mm -> 42px */
+            /* Depth: 16.5mm -> 30px */
+            --tile-w: 42px;
+            --tile-h: 56px;
+            --tile-d: 30px; 
+            
+            /* Accurate Colors */
+            --tile-back: #dea040; /* "Yellow Ochre" Bamboo Back */
+            --tile-front: #fdfdfd; /* Snow White Face */
+            --tile-seam: #cda868; /* The join between layers */
+            
+            /* Animations */
+            --anim-speed: 0.6s;
+        }
+
+        body {
+            margin: 0;
+            background-color: #0a0a0a;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        /* --- UI Overlay --- */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .hud-panel {
+            pointer-events: auto;
+            position: absolute;
+        }
+
+        #top-bar {
+            top: 20px; left: 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        /* Watermark */
+        #watermark {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            font-family: 'Oswald', sans-serif;
+            font-size: 32px;
+            color: #ffffff;
+            opacity: 0.33;
+            z-index: 10000; /* Ensure it stays on top */
+            pointer-events: none; /* Allow clicks to pass through */
+            user-select: none;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Teacher Mode Controls */
+        #teacher-controls {
+            display: none; /* Hidden by default */
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85);
+            padding: 15px 25px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            pointer-events: auto;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+        }
+        
+        #teacher-controls.hidden { display: none !important; }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #lesson-box {
+            display: none; /* Disabled for now as per request */
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(40, 60, 100, 0.9);
+            border: 2px solid #64b5f6;
+            padding: 15px;
+            border-radius: 6px;
+            width: 500px;
+            text-align: center;
+            pointer-events: none; /* Let clicks pass through */
+            opacity: 0;
+            transition: opacity 0.3s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        #lesson-box.visible { opacity: 1; }
+        #lesson-text { font-size: 16px; color: #fff; line-height: 1.4; }
+        #lesson-reason { font-size: 14px; color: #bbdefb; margin-top: 5px; font-style: italic; }
+
+        button {
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid #444;
+            color: #fff;
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            border-radius: 4px;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        button:hover { background: rgba(50, 50, 50, 0.9); border-color: #888; }
+        button.primary { background: #b71c1c; border-color: #d32f2f; font-weight: bold; }
+        button.primary:hover { background: #c62828; }
+        button.active { background: #1b5e20; border-color: #4caf50; }
+
+        /* Range Slider */
+        input[type=range] {
+            width: 100px;
+            accent-color: #b71c1c;
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: #222;
+            padding: 30px;
+            border: 1px solid #555;
+            border-radius: 8px;
+            pointer-events: auto;
+            z-index: 200;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+
+        #settings-modal { width: 400px; }
+        
+        #rules-modal { 
+            width: 600px; 
+            max-height: 80vh; 
+            overflow-y: auto; 
+            line-height: 1.6;
+        }
+
+        h2 { margin-top: 0; color: #e6a835; border-bottom: 1px solid #444; padding-bottom: 10px; }
+        h3 { color: #fff; margin-top: 20px; margin-bottom: 5px; }
+        ul { padding-left: 20px; color: #ccc; }
+        li { margin-bottom: 5px; }
+        
+        .close-btn { 
+            float: right; cursor: pointer; color: #888; font-size: 20px; font-weight: bold; margin-top: -10px;
+        }
+        .close-btn:hover { color: #fff; }
+
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; margin-bottom: 5px; color: #aaa; font-size: 12px; }
+        .input-group input { 
+            width: 100%; padding: 8px; 
+            background: #111; border: 1px solid #444; color: white; 
+        }
+
+        /* --- 3D Scene --- */
+        #scene {
+            width: var(--table-size);
+            height: var(--table-size);
+            perspective: 1500px; /* The camera lens */
+            transform-style: preserve-3d;
+        }
+
+        #table-pivot {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            /* Default Camera Angle: Looking down at 45 degrees */
+            transform: scale(1) rotateX(45deg) rotateZ(0deg); 
+            transition: transform var(--anim-speed) cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+
+        #mat {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: var(--mat-texture);
+            border: 20px solid #2d1a10; /* Darker Wood trim */
+            box-sizing: border-box;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.6);
+            transform: translateZ(0px); /* Floor level */
+            border-radius: 4px;
+        }
+
+        /* Center Widget */
+        #center-widget {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 160px; height: 160px;
+            background: rgba(0,0,0,0.4);
+            border: 2px solid rgba(255,255,255,0.1);
+            transform: translate(-50%, -50%) translateZ(2px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: rgba(255,255,255,0.8);
+            font-size: 14px;
+            font-weight: bold;
+            box-shadow: 0 0 20px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .center-label { font-size: 32px; color: #e6a835; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .dice-display { margin-top: 5px; font-size: 12px; color: #81d4fa; }
+
+        /* --- Wall Container --- */
+        #wall-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            transform-style: preserve-3d;
+        }
+        .wall-side {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform-style: preserve-3d;
+            display: flex;
+            justify-content: center;
+            /* 17 tiles * 42px = 714px. */
+            width: 714px;
+            margin-left: -357px; 
+            margin-top: -28px; /* half tile height approx */
+        }
+        
+        #wall-s { transform: rotateZ(0deg) translateY(260px) translateZ(0px); }
+        #wall-e { transform: rotateZ(90deg) translateY(260px) translateZ(0px); }
+        #wall-n { transform: rotateZ(180deg) translateY(260px) translateZ(0px); }
+        #wall-w { transform: rotateZ(270deg) translateY(260px) translateZ(0px); }
+
+        .wall-stack {
+            position: relative;
+            width: var(--tile-w);
+            height: var(--tile-h);
+            transform-style: preserve-3d;
+        }
+        /* Fix wall tiles to sit ON the mat (lift by half depth) */
+        .wall-tile-bottom {
+            position: absolute;
+            top: 0; left: 0;
+            transform: translateZ(15px); /* Lift 15px */
+        }
+        .wall-tile-top {
+            position: absolute;
+            top: 0; left: 0;
+            transform: translateZ(45px); /* Lift 15px + 30px Stack */
+        }
+
+        /* --- Player Zones --- */
+        .player-zone {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: var(--table-size);
+            height: 200px; 
+            margin-left: calc(var(--table-size) / -2);
+            margin-top: -100px;
+            transform-style: preserve-3d;
+            display: flex;
+            justify-content: center;
+            pointer-events: none; /* Let clicks pass to tiles */
+        }
+
+        #p0 { transform: rotateZ(0deg) translateY(380px) translateZ(10px); } 
+        #p1 { transform: rotateZ(90deg) translateY(380px) translateZ(10px); } 
+        #p2 { transform: rotateZ(180deg) translateY(380px) translateZ(10px); } 
+        #p3 { transform: rotateZ(270deg) translateY(380px) translateZ(10px); }
+
+        /* Hand Container */
+        .hand {
+            position: absolute;
+            bottom: 40px; 
+            height: var(--tile-h);
+            display: flex;
+            gap: 1px;
+            transform-style: preserve-3d;
+            transform: rotateX(-20deg); 
+            transition: transform 0.3s;
+            pointer-events: auto;
+        }
+
+        /* River (Discards) */
+        .river {
+            position: absolute;
+            top: -200px; 
+            width: 252px; /* 6 * 42px */
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1px;
+            transform-style: preserve-3d;
+            justify-content: center;
+        }
+
+        /* --- The 3D Tile --- */
+        .tile {
+            position: relative;
+            width: var(--tile-w);
+            height: var(--tile-h);
+            transform-style: preserve-3d;
+            cursor: pointer;
+            transition: transform 0.2s;
+            font-size: 38px; 
+            line-height: var(--tile-h);
+            user-select: none;
+        }
+
+        .active-turn .tile:hover {
+            transform: translateZ(10px);
+        }
+
+        /* Faces */
+        .face {
+            position: absolute;
+            box-sizing: border-box;
+            /* Fix for disappearance: Enable backface visibility */
+            backface-visibility: visible; 
+            border: 1px solid rgba(0,0,0,0.15); /* Stronger border for definition */
+        }
+
+        /* FRONT FACE (White) */
+        .face.front {
+            width: var(--tile-w);
+            height: var(--tile-h);
+            background: var(--tile-front);
+            transform: translateZ(calc(var(--tile-d) / 2));
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 2px;
+            /* Inner shadow for engraved look */
+            box-shadow: inset 1px 1px 2px rgba(255,255,255,0.8), inset -1px -1px 2px rgba(0,0,0,0.1);
+        }
+        
+        .face.front img { width: 100%; height: 100%; object-fit: contain; }
+        
+        /* Riichi Color Standards */
+        .suit-m { color: #8b0000; font-weight: bold; } /* Manzu */
+        .suit-p { color: #0d2b5c; font-weight: bold; } /* Pinzu */
+        .suit-s { color: #155d27; font-weight: bold; } /* Souzu */
+        .suit-z { color: #000; font-weight: bold; } /* Honors */
+        
+        .dragon-red { color: #b71c1c !important; }
+        .dragon-green { color: #155d27 !important; }
+        .aka { color: #d50000 !important; text-shadow: 0 0 1px rgba(255,0,0,0.5); }
+
+        /* BACK FACE */
+        .face.back {
+            width: var(--tile-w);
+            height: var(--tile-h);
+            background: var(--tile-back);
+            transform: rotateY(180deg) translateZ(calc(var(--tile-d) / 2));
+            border-radius: 2px;
+            background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(0,0,0,0.05) 100%), var(--tile-back);
+        }
+
+        /* SIDES - Corrected Math for Centered Pivot */
+        
+        .face.right {
+            width: var(--tile-d);
+            height: var(--tile-h);
+            left: calc((var(--tile-w) - var(--tile-d)) / 2);
+            transform: rotateY(90deg) translateZ(calc(var(--tile-w) / 2));
+            background: linear-gradient(to right, var(--tile-front) 30%, var(--tile-seam) 30%, var(--tile-back) 100%);
+        }
+        .face.left {
+            width: var(--tile-d);
+            height: var(--tile-h);
+            left: calc((var(--tile-w) - var(--tile-d)) / 2);
+            transform: rotateY(-90deg) translateZ(calc(var(--tile-w) / 2));
+            background: linear-gradient(to left, var(--tile-front) 30%, var(--tile-seam) 30%, var(--tile-back) 100%);
+        }
+        .face.top {
+            width: var(--tile-w);
+            height: var(--tile-d);
+            top: calc((var(--tile-h) - var(--tile-d)) / 2);
+            transform: rotateX(90deg) translateZ(calc(var(--tile-h) / 2));
+            background: linear-gradient(to top, var(--tile-front) 30%, var(--tile-seam) 30%, var(--tile-back) 100%);
+        }
+        .face.bottom {
+            width: var(--tile-w);
+            height: var(--tile-d);
+            top: calc((var(--tile-h) - var(--tile-d)) / 2);
+            transform: rotateX(-90deg) translateZ(calc(var(--tile-h) / 2));
+            background: linear-gradient(to bottom, var(--tile-front) 30%, var(--tile-seam) 30%, var(--tile-back) 100%);
+            box-shadow: 0 0 15px rgba(0,0,0,0.4);
+        }
+
+        /* --- Tile States --- */
+        .tile.discarded {
+            /* Fix: Remove rotation so it lies flat on the table. 
+               Lift by 6px: Tile is 30px deep (Z +/-15). Center is at +5 relative to river (Z=10) 
+               to place the back face at Mat Level (Z=0). Extra 1px to prevent z-fighting. */
+            transform: translateZ(6px) !important;
+            cursor: default;
+        }
+
+        .tile.face-up {
+            transform: rotateY(180deg) rotateZ(180deg);
+        }
+        
+        /* Ensure Wall tiles maintain their height when flipped (Dora) */
+        .wall-tile-top.face-up {
+            transform: translateZ(45px) rotateY(180deg) rotateZ(180deg) !important;
+        }
+
+        /* --- Teacher Mode Highlights --- */
+        .highlight-gold {
+            box-shadow: 0 0 20px 8px rgba(255, 215, 0, 0.9) !important;
+            border: 2px solid #ffd700 !important;
+            /* Pop up slightly to emphasize */
+            transform: translateZ(10px) !important; 
+            z-index: 999;
+        }
+
+        .tile-label-popup {
+            position: absolute;
+            bottom: 160%; /* Float higher above tile */
+            left: 50%;
+            transform: translateX(-50%) rotateX(80deg); /* Counter-rotate hand angle to stand vertical */
+            background: rgba(0, 0, 0, 0.85);
+            color: #ffd700;
+            padding: 12px 24px; /* Increased padding */
+            border-radius: 12px; /* Increased radius */
+            font-size: 48px; /* Increased font size (300% of 16px) */
+            font-weight: bold;
+            white-space: nowrap;
+            pointer-events: none;
+            border: 3px solid #ffd700; /* Thicker border */
+            box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+            text-shadow: 0 2px 4px black;
+            backface-visibility: hidden;
+            z-index: 1000;
+        }
+
+        /* --- Keyframe Animations --- */
+        @keyframes drawAnim {
+            0% { transform: translateZ(60px) translateY(-50px) rotateX(10deg); opacity: 0; }
+            100% { transform: translateZ(0) translateY(0) rotateX(0deg); opacity: 1; }
+        }
+        .just-drawn {
+            animation: drawAnim 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+
+        @keyframes riverDrop {
+            /* Drop from height to mat level (6px) */
+            0% { transform: translateZ(30px); opacity: 0.5; }
+            100% { transform: translateZ(6px); opacity: 1; }
+        }
+        .river-drop {
+            animation: riverDrop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="watermark">SalamancaTech</div>
+
+<!-- UI Layer -->
+<div id="ui-layer">
+    <div id="top-bar" class="hud-panel">
+        <button onclick="toggleRules()">📜 Rules</button>
+        <button onclick="toggleSettings()">⚙️ Settings</button>
+        <button onclick="Game.init('hotseat')" class="primary">New Game</button>
+        <button onclick="Game.init('teach')" style="background:#0277bd; border-color:#01579b;">🎓 Teach Me</button>
+        
+        <div style="width:1px; height:24px; background:#555; margin:0 5px;"></div>
+
+        <!-- View Controls -->
+        <button onclick="Game.changeZoom(-0.2)" title="Zoom Out">🔍 -</button>
+        <button onclick="Game.changeZoom(0.2)" title="Zoom In">🔍 +</button>
+        <button onclick="Game.manualRotate(-1)">↺ View</button>
+        <button onclick="Game.manualRotate(1)">View ↻</button>
+
+        <div style="background:rgba(0,0,0,0.5); padding:10px; border-radius:4px;">
+            <span id="turn-indicator">Waiting to Start...</span>
+        </div>
+    </div>
+    
+    <!-- Lesson Box (Teacher Mode) -->
+    <div id="lesson-box">
+        <div id="lesson-text">Initializing lesson...</div>
+        <div id="lesson-reason"></div>
+    </div>
+
+    <!-- Teacher Controls (Bottom) -->
+    <div id="teacher-controls" class="hud-panel hidden">
+        <div class="control-group">
+            <button onclick="Teacher.stepBack()">❮ Back</button>
+            <button id="btn-play" onclick="Teacher.togglePlay()">⏸ Pause</button>
+            <button onclick="Teacher.stepForward()">Next ❯</button>
+        </div>
+        <div class="control-group" style="margin-left:20px; border-left:1px solid #555; padding-left:20px;">
+            <label style="font-size:12px; color:#aaa;">Speed</label>
+            <input type="range" min="200" max="3000" value="1500" id="speed-slider" onchange="Teacher.setSpeed(this.value)">
+        </div>
+    </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settings-modal" class="modal">
+    <span class="close-btn" onclick="toggleSettings()">×</span>
+    <h2>Game Settings</h2>
+    <div class="input-group">
+        <label>Tile Skin URL (JSON Manifest or Base Path)</label>
+        <input type="text" id="skin-url" placeholder="Leave empty for Standard Unicode">
+        <small style="color:#666; display:block; margin-top:5px;">
+            Example: https://my-github.com/mahjong-assets/ <br>
+            (Appends 1m.png, 5p.png etc automatically)
+        </small>
+    </div>
+    <button onclick="saveSettings()" class="primary">Save & Close</button>
+</div>
+
+<!-- Rules Modal -->
+<div id="rules-modal" class="modal">
+    <span class="close-btn" onclick="toggleRules()">×</span>
+    <h2>How to Play</h2>
+    
+    <h3>Teacher Mode (New!)</h3>
+    <p>Click "Teach Me" to watch the computer play all 4 hands.</p>
+    <ul>
+        <li><strong>Step Back/Forward:</strong> Rewind the game to see a move again.</li>
+        <li><strong>Lesson Box:</strong> Read why the computer made that specific discard.</li>
+    </ul>
+
+    <h3>Controls</h3>
+    <ul>
+        <li><strong>Zoom:</strong> Mouse Wheel or buttons.</li>
+        <li><strong>Rotate:</strong> Top bar buttons (↺ View ↻).</li>
+        <li><strong>Pan Camera:</strong> WASD keys (W=Up, S=Down, A=Left, D=Right).</li>
+    </ul>
+
+    <h3>Hotseat Mode</h3>
+    <p>You control all 4 players (South, East, North, West). This is a practice sandbox.</p>
+    <ul>
+        <li><strong>Click a tile</strong> in the active player's hand to discard it.</li>
+        <li>The table will automatically rotate 90° to the next player.</li>
+    </ul>
+
+    <br>
+    <button onclick="toggleRules()" class="primary">Close Rules</button>
+</div>
+
+<!-- 3D Scene -->
+<div id="scene">
+    <div id="table-pivot">
+        <div id="mat"></div>
+        
+        <div id="center-widget">
+            <span class="center-label">EAST 1</span>
+            <span id="tiles-left">Tiles: 70</span>
+            <div class="dice-display" id="dice-display">Dice: 0, 0</div>
+            <div style="margin-top:10px; width:80%; height:1px; background:rgba(255,255,255,0.2);"></div>
+            <span style="font-size:10px; margin-top:5px; color:#aaa;">RIICHI STICKS: 0</span>
+        </div>
+        
+        <!-- The Wall (Yama) -->
+        <div id="wall-layer">
+            <!-- Walls will be injected here via JS -->
+        </div>
+
+        <!-- Players -->
+        <div id="p0" class="player-zone">
+            <div class="river"></div>
+            <div class="hand"></div>
+        </div>
+        <div id="p1" class="player-zone">
+            <div class="river"></div>
+            <div class="hand"></div>
+        </div>
+        <div id="p2" class="player-zone">
+            <div class="river"></div>
+            <div class="hand"></div>
+        </div>
+        <div id="p3" class="player-zone">
+            <div class="river"></div>
+            <div class="hand"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * RIICHI MAHJONG ENGINE (Standard + Teacher Mode)
+ */
+
+// --- 1. CONFIG & ASSETS ---
+const Config = {
+    skinBaseUrl: "",
+    useImages: false
+};
+
+const UNICODE_TILES = {
+    '1m': '🀇', '2m': '🀈', '3m': '🀉', '4m': '🀊', '5m': '🀋', '6m': '🀌', '7m': '🀍', '8m': '🀎', '9m': '🀏',
+    '1p': '🀙', '2p': '🀚', '3p': '🀛', '4p': '🀜', '5p': '🀝', '6p': '🀞', '7p': '🀟', '8p': '🀠', '9p': '🀡',
+    '1s': '🀐', '2s': '🀑', '3s': '🀒', '4s': '🀓', '5s': '🀔', '6s': '🀕', '7s': '🀖', '8s': '🀗', '9s': '🀘',
+    '1z': '🀀', '2z': '🀁', '3z': '🀂', '4z': '🀃', // East, South, West, North
+    '5z': '🀆', '6z': '🀅', '7z': '🀄'  // White, Green, Red
+};
+
+// --- 2. GAME STATE ---
+const Game = {
+    mode: 'hotseat', // 'hotseat' or 'teach'
+    allTiles: [], // Full set of 136 tiles
+    wallStartIndex: 0, // Where drawing begins (Haipai)
+    wallCurrentIndex: 0, // Current drawing cursor
+    dice: [1, 1], // Current dice roll
+    
+    players: [[], [], [], []], // Hands
+    discards: [[], [], [], []], // Rivers
+    turn: 0,
+    viewIndex: 0,
+    tilesLeft: 0,
+    history: [], // For Undo/Redo in Teach Mode
+    
+    // Zoom & Pan State
+    zoom: 1.0,
+    minZoom: 0.6,
+    maxZoom: 1.8,
+    panX: 0,
+    panY: 0,
+
+    // Animation Tracking
+    isAnimating: false,
+    lastDrawnUid: null,
+    lastDiscardUid: null,
+
+    init: function(modeName) {
+        this.mode = modeName || 'hotseat';
+        this.setupWall(); // Generate, shuffle, roll dice, set pointers
+        this.deal();
+        this.buildWallVisuals(); // Create 3D Wall
+        this.turn = 0; 
+        this.viewIndex = 0;
+        this.panX = 0;
+        this.panY = 0;
+        this.history = []; // Reset history
+        
+        // UI Reset
+        document.getElementById('teacher-controls').classList.remove('hidden');
+        document.getElementById('lesson-box').classList.remove('visible');
+        
+        if (this.mode === 'teach') {
+            document.getElementById('teacher-controls').classList.remove('hidden');
+            document.getElementById('lesson-box').classList.add('visible');
+            Teacher.start();
+        } else {
+            document.getElementById('teacher-controls').classList.add('hidden');
+            Teacher.stop();
+        }
+
+        this.render();
+        this.updateTurnIndicator();
+        this.checkDraw(); 
+        
+        // Ensure zoom is applied on init
+        this.rotateTable();
+    },
+
+    // Snapshot current state for history
+    snapshot: function() {
+        if (this.mode !== 'teach') return;
+        const state = {
+            players: JSON.parse(JSON.stringify(this.players)),
+            discards: JSON.parse(JSON.stringify(this.discards)),
+            wallCurrentIndex: this.wallCurrentIndex,
+            tilesLeft: this.tilesLeft,
+            turn: this.turn,
+            viewIndex: this.viewIndex
+        };
+        this.history.push(JSON.stringify(state));
+    },
+
+    restore: function(jsonState) {
+        const state = JSON.parse(jsonState);
+        this.players = state.players;
+        this.discards = state.discards;
+        this.wallCurrentIndex = state.wallCurrentIndex;
+        this.tilesLeft = state.tilesLeft;
+        this.turn = state.turn;
+        this.viewIndex = state.viewIndex;
+        this.rotateTable();
+        this.render();
+        this.updateTurnIndicator();
+    },
+
+    rollDice: function() {
+        this.dice = [
+            Math.floor(Math.random() * 6) + 1,
+            Math.floor(Math.random() * 6) + 1
+        ];
+        document.getElementById('dice-display').innerText = `Dice: ${this.dice[0]}, ${this.dice[1]}`;
+        return this.dice[0] + this.dice[1];
+    },
+
+    setupWall: function() {
+        this.allTiles = [];
+        const suits = ['m', 'p', 's', 'z'];
+        suits.forEach(suit => {
+            let max = (suit === 'z') ? 7 : 9;
+            for (let i = 1; i <= max; i++) {
+                for (let count = 0; count < 4; count++) {
+                    let id = i + suit;
+                    let isRed = (i === 5 && count === 0 && suit !== 'z');
+                    this.allTiles.push({ id: id, val: i, suit: suit, red: isRed, uid: Math.random().toString(36).substr(2, 9) });
+                }
+            }
+        });
+        
+        // Shuffle
+        for (let i = this.allTiles.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [this.allTiles[i], this.allTiles[j]] = [this.allTiles[j], this.allTiles[i]];
+        }
+        
+        // Roll Dice & Calculate Break
+        const sum = this.rollDice();
+        
+        // Determine Wall Side (Dealer is East/P1). 
+        // 1=East, 2=South, 3=West, 4=North.
+        // Assuming Dealer is P1 (East visual side).
+        // Counter-clockwise from Dealer: 1=Self(E), 2=Right(S), 3=Across(W), 4=Left(N).
+        // Visual Sides Indices: 0=S, 1=E, 2=N, 3=W.
+        
+        // Map dice sum to Visual Wall Index
+        let targetWallVisualIdx;
+        const remainder = sum % 4;
+        
+        // P1(East) is Dealer.
+        if (remainder === 1) targetWallVisualIdx = 1; // East
+        else if (remainder === 2) targetWallVisualIdx = 0; // South
+        else if (remainder === 3) targetWallVisualIdx = 3; // West
+        else targetWallVisualIdx = 2; // North (remainder 0)
+        
+        // Determine Stack Index within that wall (from Right)
+        // Each wall has 17 stacks. Stack indices 0..16.
+        // In our linear visual array 0..135, stacks are:
+        // Wall 0(S): 0-16. Wall 1(E): 17-33. Wall 2(N): 34-50. Wall 3(W): 51-67.
+        // "From Right" of East wall (which is on the right side of table)
+        // Standard Haipai: Count `sum` stacks from the right corner of the target wall.
+        // Right corner of a wall usually corresponds to the lower index in CCW arrangement.
+        // E.g. Wall E is 17..33. Right end is 17. Left end is 33.
+        
+        // Let's assume standard CCW indexing for visual stacks.
+        // Break stack visual index = (Start of Wall) + (sum - 1)? Or (End - sum)?
+        // Usually counted from the right.
+        // For East wall (17..33), Right is 17. So `17 + sum`.
+        // Let's go with `baseIndex + sum`.
+        const baseIndex = targetWallVisualIdx * 17;
+        const breakStackVisualIdx = (baseIndex + sum) % 68; // 68 stacks total
+        
+        // Convert to Tile Index (2 tiles per stack)
+        // We draw CLOCKWISE. 
+        // If stacks are indexed CCW (0..67), drawing usually decrements index?
+        // Let's simulate linear drawing 0->1->2...
+        // So we just set start index.
+        // Wall Start = breakStackVisualIdx * 2.
+        
+        this.wallStartIndex = breakStackVisualIdx * 2;
+        this.wallCurrentIndex = this.wallStartIndex;
+        
+        // Dead Wall is 14 tiles "behind" the start.
+        // Since we draw "forward" (index++), Dead Wall is [start-14, start).
+        
+        this.tilesLeft = 122; // 136 - 14 dead wall
+    },
+
+    drawTile: function() {
+        if (this.tilesLeft <= 0) return null;
+        
+        const tile = this.allTiles[this.wallCurrentIndex];
+        // Move pointer forward (circular)
+        this.wallCurrentIndex = (this.wallCurrentIndex + 1) % 136;
+        this.tilesLeft--;
+        return tile;
+    },
+
+    deal: function() {
+        this.players = [[], [], [], []];
+        this.discards = [[], [], [], []];
+        for (let p = 0; p < 4; p++) {
+            for (let i = 0; i < 13; i++) {
+                const t = this.drawTile();
+                if(t) this.players[p].push(t);
+            }
+            this.sortHand(p);
+        }
+    },
+
+    sortHand: function(pIndex) {
+        const suitOrder = { 'm': 1, 'p': 2, 's': 3, 'z': 4 };
+        this.players[pIndex].sort((a, b) => {
+            if (suitOrder[a.suit] !== suitOrder[b.suit]) return suitOrder[a.suit] - suitOrder[b.suit];
+            return a.val - b.val;
+        });
+    },
+
+    checkDraw: function() {
+        if (this.tilesLeft <= 0) {
+            if(this.mode === 'teach') Teacher.stop();
+            alert("Ryuukyoku (Exhaustive Draw)");
+            return;
+        }
+        
+        const drawnTile = this.drawTile();
+        if (!drawnTile) return;
+
+        this.players[this.turn].push(drawnTile);
+        
+        // Mark for animation
+        this.lastDrawnUid = drawnTile.uid;
+        
+        this.render();
+        this.updateTurnIndicator();
+
+        // In Teach mode, trigger Bot
+        if (this.mode === 'teach') {
+            Teacher.think();
+        }
+    },
+
+    // Updated Discard Logic with Animation Hook
+    discard: function(tileUid) {
+        if (this.isAnimating) return; // Prevent double clicks
+        
+        // Validation for Hotseat
+        if (this.mode === 'hotseat' && this.turn !== this.viewIndex) return;
+
+        const pHand = this.players[this.turn];
+        const tIndex = pHand.findIndex(t => t.uid === tileUid);
+        if (tIndex === -1) return;
+
+        // ANIMATION: Perform visual animation before updating data
+        // Only strictly necessary if the user can see it (hotseat or current view)
+        this.isAnimating = true;
+        const zone = document.getElementById(`p${this.turn}`);
+        const handTiles = zone.querySelectorAll('.hand .tile');
+        const tileEl = handTiles[tIndex];
+
+        if (tileEl) {
+            // CRITICAL FIX: Remove highlight class immediately so it doesn't block the animation
+            tileEl.classList.remove('highlight-gold');
+            
+            // Remove any popup labels attached
+            const label = tileEl.querySelector('.tile-label-popup');
+            if(label) label.remove();
+
+            // Apply fly-out visual
+            // Slower, smoother bezier curve for "placing" feel
+            tileEl.style.transition = "transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.4s";
+            tileEl.style.zIndex = "100";
+            
+            // Move "forward" (negative Y) towards center pond and "up" (positive Z)
+            // Adjusted Y to -240px to reach the river center visually
+            tileEl.style.transform = "translateY(-240px) translateZ(40px) rotateX(-20deg)";
+            tileEl.style.opacity = "0.6"; // Fade out slightly as it travels
+            
+            // Wait for visual to finish before logic updates
+            setTimeout(() => {
+                this.finalizeDiscard(tileUid);
+                this.isAnimating = false;
+            }, 400); // Match transition time
+        } else {
+            // Fallback if element not found
+            this.finalizeDiscard(tileUid);
+            this.isAnimating = false;
+        }
+    },
+
+    finalizeDiscard: function(tileUid) {
+        // Snapshot before mutation (if teach mode)
+        if (this.mode === 'teach') this.snapshot();
+
+        const pHand = this.players[this.turn];
+        const tIndex = pHand.findIndex(t => t.uid === tileUid);
+        if (tIndex === -1) return;
+
+        const tile = pHand.splice(tIndex, 1)[0];
+        this.discards[this.turn].push(tile);
+        this.lastDiscardUid = tile.uid; // Track for river animation
+
+        this.sortHand(this.turn);
+
+        this.turn = (this.turn + 1) % 4;
+        
+        // Auto-follow logic
+        this.viewIndex = this.turn;
+        this.rotateTable();
+
+        // Delay for next draw
+        setTimeout(() => {
+            this.checkDraw();
+        }, 600);
+    },
+
+    manualRotate: function(dir) {
+        this.viewIndex = (this.viewIndex + dir + 4) % 4;
+        this.rotateTable();
+    },
+
+    // --- ZOOM & PAN LOGIC ---
+    changeZoom: function(delta) {
+        let newZoom = this.zoom + delta;
+        newZoom = Math.max(this.minZoom, Math.min(this.maxZoom, newZoom));
+        this.zoom = newZoom;
+        this.rotateTable();
+    },
+
+    pan: function(dx, dy) {
+        this.panX += dx;
+        this.panY += dy;
+        this.rotateTable();
+    },
+
+    rotateTable: function() {
+        const table = document.getElementById('table-pivot');
+        const rotation = this.viewIndex * -90;
+        // Apply Translation (Pan) first (in screen space), then Scale, then Rotation
+        table.style.transform = `translate3d(${this.panX}px, ${this.panY}px, 0px) scale(${this.zoom}) rotateX(45deg) rotateZ(${rotation}deg)`;
+        
+        // Re-render to update wall state
+        this.render(); 
+    },
+
+    // --- VISUAL WALL LOGIC ---
+    buildWallVisuals: function() {
+        const layer = document.getElementById('wall-layer');
+        layer.innerHTML = '';
+        const sides = ['s', 'e', 'n', 'w'];
+        
+        let tileCount = 0;
+        
+        sides.forEach(side => {
+            const wallDiv = document.createElement('div');
+            wallDiv.className = 'wall-side';
+            wallDiv.id = `wall-${side}`;
+            
+            for(let i=0; i<17; i++) {
+                const stack = document.createElement('div');
+                stack.className = 'wall-stack';
+                
+                // Bottom Tile (Even Index)
+                const bot = createTileElement({id:'back', suit:'x'}, false); 
+                bot.className = 'tile wall-tile-bottom'; 
+                bot.dataset.wallIdx = tileCount++;
+                
+                // Top Tile (Odd Index)
+                const top = createTileElement({id:'back', suit:'x'}, false);
+                top.className = 'tile wall-tile-top';
+                top.dataset.wallIdx = tileCount++;
+
+                stack.appendChild(bot);
+                stack.appendChild(top);
+                wallDiv.appendChild(stack);
+            }
+            layer.appendChild(wallDiv);
+        });
+    },
+    
+    updateWallVisuals: function() {
+        // total 136 visual slots.
+        // Game.wallCurrentIndex is the NEXT tile to be drawn.
+        // Game.wallStartIndex is the FIRST tile that was drawn.
+        // Tiles between [StartIndex ... CurrentIndex-1] are drawn (Hidden).
+        
+        // Dead Wall is [StartIndex-14 ... StartIndex-1] (Modulo 136).
+        // Calculate Dead Wall Range.
+        
+        // Helper to check if index is in cyclic range [start, end)
+        const inRange = (idx, start, end) => {
+            if (end >= start) return idx >= start && idx < end;
+            return idx >= start || idx < end;
+        };
+
+        const wallTiles = document.querySelectorAll('.wall-stack .tile');
+        
+        // Calculate Dora Indicator Index
+        // Dead Wall is 14 tiles (7 stacks) BEFORE start index.
+        // 3rd Stack from the BREAK (Start).
+        // Break is StartIndex.
+        // Count backwards: -1, -2 (1st stack), -3, -4 (2nd stack), -5, -6 (3rd stack).
+        // Top tile of 3rd stack is -5 (Odd index is top).
+        // So Dora Index = (StartIndex - 5 + 136) % 136.
+        const doraVisualIdx = (this.wallStartIndex - 5 + 136) % 136;
+        
+        // Which tiles are currently hidden (drawn)?
+        // Range [StartIndex, CurrentIndex).
+        
+        wallTiles.forEach(t => {
+            const idx = parseInt(t.dataset.wallIdx);
+            
+            // Logic:
+            // 1. Is it drawn?
+            if (inRange(idx, this.wallStartIndex, this.wallCurrentIndex)) {
+                t.style.visibility = 'hidden';
+            } else {
+                t.style.visibility = 'visible';
+                
+                // 2. Is it Dora Indicator?
+                if (idx === doraVisualIdx) {
+                     if (!t.classList.contains('dora-revealed')) {
+                        // Find the actual tile object for Dora
+                        // NOTE: Dora Indicator is NOT a drawn tile.
+                        // We must find it in allTiles array.
+                        // allTiles is ordered 0..135 matching visual slots.
+                        const doraTile = this.allTiles[doraVisualIdx];
+                        
+                        t.innerHTML = '';
+                        const faceContent = createTileElement(doraTile, false).innerHTML;
+                        t.innerHTML = faceContent;
+                        t.classList.add('dora-revealed');
+                        t.classList.add('face-up'); 
+                    }
+                }
+            }
+        });
+    },
+
+    render: function() {
+        document.getElementById('tiles-left').innerText = `Tiles: ${this.tilesLeft}`;
+        
+        // Update Wall
+        this.updateWallVisuals();
+
+        for (let p = 0; p < 4; p++) {
+            const zone = document.getElementById(`p${p}`);
+            const handDiv = zone.querySelector('.hand');
+            const riverDiv = zone.querySelector('.river');
+
+            handDiv.innerHTML = '';
+            const isMyTurn = (p === this.turn);
+            
+            if (isMyTurn) zone.classList.add('active-turn');
+            else zone.classList.remove('active-turn');
+
+            this.players[p].forEach((tile, index) => {
+                const el = createTileElement(tile, false);
+                if (isMyTurn && this.mode === 'hotseat') {
+                    el.onclick = () => this.discard(tile.uid);
+                    el.style.cursor = 'pointer';
+                } else {
+                    el.style.cursor = 'default';
+                }
+                
+                // Draw spacing & Animation for the drawn tile
+                if (isMyTurn && index === this.players[p].length - 1) {
+                    el.style.marginLeft = "12px"; // Gap for drawn tile
+                    if (tile.uid === this.lastDrawnUid) {
+                        el.classList.add('just-drawn');
+                    }
+                }
+                handDiv.appendChild(el);
+            });
+
+            riverDiv.innerHTML = '';
+            this.discards[p].forEach(tile => {
+                const el = createTileElement(tile, true);
+                // Animate if it's the one just discarded
+                if (tile.uid === this.lastDiscardUid) {
+                    el.classList.add('river-drop');
+                }
+                riverDiv.appendChild(el);
+            });
+        }
+    },
+
+    updateTurnIndicator: function() {
+        const winds = ["SOUTH", "EAST", "NORTH", "WEST"];
+        document.getElementById('turn-indicator').innerText = `Turn: ${winds[this.turn]}`;
+    }
+};
+
+// --- 3. TEACHER MODULE (BOT) ---
+const Teacher = {
+    intervalId: null,
+    isPlaying: true,
+    delay: 1500,
+
+    start: function() {
+        this.isPlaying = true;
+        this.updateBtn();
+        // The game loop calls think(), which calls trigger()
+    },
+
+    stop: function() {
+        this.isPlaying = false;
+        clearTimeout(this.intervalId);
+        this.updateBtn();
+    },
+
+    togglePlay: function() {
+        this.isPlaying = !this.isPlaying;
+        if (this.isPlaying) {
+            // Resume current thought
+            this.think();
+        } else {
+            clearTimeout(this.intervalId);
+        }
+        this.updateBtn();
+    },
+
+    setSpeed: function(val) {
+        this.delay = 3200 - val; // Invert so right is faster
+    },
+
+    updateBtn: function() {
+        const btn = document.getElementById('btn-play');
+        btn.innerText = this.isPlaying ? "⏸ Pause" : "▶ Play";
+    },
+
+    stepBack: function() {
+        this.stop();
+        if (Game.history.length > 0) {
+            const lastState = Game.history.pop();
+            Game.restore(lastState);
+            this.setLesson("Rewinding...", "User manually stepped back.");
+        }
+    },
+
+    stepForward: function() {
+        this.stop();
+        this.executeMove();
+    },
+
+    // Analyze hand and prepare move
+    think: function() {
+        if (!this.isPlaying) return;
+
+        const hand = Game.players[Game.turn];
+        const analysis = this.analyze(hand);
+        
+        this.setLesson(
+            `Discarding ${UNICODE_TILES[analysis.tile.id]} (${this.getTileName(analysis.tile)})...`,
+            `Reason: ${analysis.reason}`
+        );
+
+        // Highlight the tile visually
+        this.highlightTile(analysis.tile.uid, this.getTileName(analysis.tile));
+
+        this.intervalId = setTimeout(() => {
+            this.executeMove(analysis.tile.uid);
+        }, this.delay);
+    },
+
+    executeMove: function(uid) {
+        // If uid not provided (stepForward case), recalculate
+        if (!uid) {
+            const hand = Game.players[Game.turn];
+            uid = this.analyze(hand).tile.uid;
+        }
+        Game.discard(uid);
+    },
+
+    // Basic Efficiency Bot Logic
+    analyze: function(hand) {
+        // Priority 1: Isolated Honors (Winds/Dragons with count 1)
+        const honors = hand.filter(t => t.suit === 'z');
+        const isoHonor = honors.find(t => honors.filter(x => x.val === t.val).length === 1);
+        if (isoHonor) {
+            return { tile: isoHonor, reason: "Isolated Honor tile. It cannot form a sequence and has no pair." };
+        }
+
+        // Priority 2: Isolated Terminals (1, 9) with no neighbors
+        const terms = hand.filter(t => t.suit !== 'z' && (t.val === 1 || t.val === 9));
+        for (let t of terms) {
+            const hasNeighbor = hand.some(x => x.suit === t.suit && Math.abs(x.val - t.val) <= 2 && x !== t);
+            if (!hasNeighbor) {
+                return { tile: t, reason: "Isolated Terminal (1/9). Hard to use as it only connects to one side." };
+            }
+        }
+
+        // Priority 3: Isolated Simples (2-8)
+        // Simple check: do we have n-1, n, n+1?
+        for (let t of hand) {
+            if (t.suit === 'z') continue;
+            const hasMatch = hand.some(x => x.suit === t.suit && Math.abs(x.val - t.val) <= 1 && x !== t);
+            if (!hasMatch) {
+                return { tile: t, reason: "Isolated tile. It has no immediate neighbors to form a sequence." };
+            }
+        }
+
+        // Priority 4: Random/Rightmost
+        const discard = hand[hand.length - 1];
+        return { tile: discard, reason: "Hand is somewhat connected. Discarding drawn tile to maintain current structure." };
+    },
+
+    setLesson: function(main, sub) {
+        document.getElementById('lesson-text').innerText = main;
+        document.getElementById('lesson-reason').innerText = sub;
+    },
+
+    getTileName: function(t) {
+        if (t.suit === 'z') {
+            const names = ["East", "South", "West", "North", "White", "Green", "Red"];
+            return names[t.val - 1];
+        }
+        return `${t.val} ${t.suit.toUpperCase()}`;
+    }
+};
+
+// --- DOM Helpers ---
+function createTileElement(tileData, isDiscard) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `tile ${isDiscard ? 'discarded' : ''}`;
+    // If it's a dummy wall tile (id='back'), show back only? 
+    // Actually we re-use the structure but face content differs.
+    
+    const faces = ['front', 'back', 'left', 'right', 'top', 'bottom'];
+    faces.forEach(f => {
+        const face = document.createElement('div');
+        face.className = `face ${f}`;
+        if (f === 'front') {
+            if (tileData.id === 'back') {
+                // Wall tile that is face down
+                // Do nothing or keep white
+            } else {
+                if (Config.useImages && Config.skinBaseUrl) {
+                    const img = document.createElement('img');
+                    img.src = `${Config.skinBaseUrl}${tileData.id}.png`;
+                    img.onerror = () => { img.style.display='none'; face.innerHTML = `<span>${UNICODE_TILES[tileData.id]}</span>`; };
+                    face.appendChild(img);
+                } else {
+                    const span = document.createElement('span');
+                    span.innerText = UNICODE_TILES[tileData.id] || '?';
+                    
+                    // Color Classes
+                    let colorClass = `suit-${tileData.suit}`;
+                    if (tileData.red) colorClass += ' aka';
+                    
+                    // Specific Dragon Colors
+                    if (tileData.id === '7z') colorClass += ' dragon-red';
+                    if (tileData.id === '6z') colorClass += ' dragon-green';
+                    
+                    span.className = colorClass;
+                    face.appendChild(span);
+                }
+            }
+        }
+        wrapper.appendChild(face);
+    });
+    return wrapper;
+}
+
+function toggleRules() {
+    const modal = document.getElementById('rules-modal');
+    modal.style.display = (modal.style.display === 'block') ? 'none' : 'block';
+}
+function toggleSettings() {
+    const modal = document.getElementById('settings-modal');
+    modal.style.display = (modal.style.display === 'block') ? 'none' : 'block';
+}
+function saveSettings() {
+    const url = document.getElementById('skin-url').value;
+    if (url) {
+        Config.skinBaseUrl = url.endsWith('/') ? url : url + '/';
+        Config.useImages = true;
+    } else {
+        Config.useImages = false;
+    }
+    toggleSettings();
+    Game.render();
+}
+
+// Global Wheel Listener for Zoom
+window.addEventListener('wheel', (e) => {
+    // Only zoom if no modal is open
+    const modalRules = document.getElementById('rules-modal');
+    const modalSettings = document.getElementById('settings-modal');
+    if (modalRules.style.display === 'block' || modalSettings.style.display === 'block') return;
+
+    // Small increment for wheel smoothness
+    const delta = e.deltaY > 0 ? -0.1 : 0.1;
+    Game.changeZoom(delta);
+});
+
+// WASD Key Controls (Updated to PAN instead of Rotate)
+window.addEventListener('keydown', (e) => {
+    // Prevent triggering if user is typing in an input field (e.g. Settings)
+    if (e.target.tagName === 'INPUT') return;
+
+    const panStep = 80;
+
+    switch(e.key.toLowerCase()) {
+        case 'w': 
+            Game.pan(0, panStep); // Move content Down -> View Up
+            break;
+        case 's': 
+            Game.pan(0, -panStep); // Move content Up -> View Down
+            break;
+        case 'a': 
+            Game.pan(panStep, 0); // Move content Right -> View Left
+            break;
+        case 'd': 
+            Game.pan(-panStep, 0); // Move content Left -> View Right
+            break;
+    }
+});
+
+window.onload = function() {
+    Game.init('hotseat');
+};
+</script>
+</body>
+</html>
